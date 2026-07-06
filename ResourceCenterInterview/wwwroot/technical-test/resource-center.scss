@@ -130,5 +130,30 @@
     font-size: 20px;
 }
 
-// TODO CANDIDATO 4:
-// Ajustar responsive para mobile (filtros en columna y grid a una sola columna).
+.tt-field input:focus-visible,
+.tt-field select:focus-visible,
+.tt-clear:focus-visible,
+.tt-card__open:focus-visible,
+.tt-modal__close:focus-visible,
+#js-modal-link:focus-visible {
+    outline: 2px solid #0a66cc;
+    outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+    .tt-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .tt-clear {
+        align-self: stretch;
+    }
+
+    .tt-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .tt-modal__content {
+        margin-top: 40px;
+    }
+}

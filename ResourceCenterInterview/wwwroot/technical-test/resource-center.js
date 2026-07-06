@@ -20,12 +20,45 @@
         modalLink: "#js-modal-link"
     };
 
+    var STORAGE_KEY = "tt-resource-center-filters";
+    var lastFocusedElement = null;
+
+    function persistFilters() {
+        try {
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+                searchText: state.searchText,
+                category: state.category
+            }));
+        } catch (e) {
+            // sessionStorage no disponible (modo privado, etc.): no bloquea la app.
+        }
+    }
+
+    function restoreFilters() {
+        try {
+            var raw = sessionStorage.getItem(STORAGE_KEY);
+            if (!raw) {
+                return;
+            }
+
+            var saved = JSON.parse(raw);
+            state.searchText = saved.searchText || "";
+            state.category = saved.category || "all";
+
+            $(selectors.search).val(state.searchText);
+            $(selectors.category).val(state.category);
+        } catch (e) {
+            // Datos corruptos o no disponibles: se mantiene el estado por defecto.
+        }
+    }
+
     function normalize(value) {
         return (value || "").toString().trim().toLowerCase();
     }
 
     function escapeHtml(text) {
-        return (text || "")
+        // item.id llega como number desde el JSON: se fuerza a string antes de escapar.
+        return (text === null || text === undefined ? "" : String(text))
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
@@ -37,15 +70,13 @@
         var text = normalize(state.searchText);
         var category = normalize(state.category);
 
-        // TODO CANDIDATO 1:
-        // Completar filtro por texto en titulo/resumen y mantener filtro por categoria.
         return state.resources.filter(function (item) {
-            if (category !== "all" && normalize(item.category) === category) {
-                return false;
-            }
+            var matchesCategory = category === "all" || normalize(item.category) === category;
+            var matchesText = text === "" ||
+                normalize(item.title).indexOf(text) !== -1 ||
+                normalize(item.summary).indexOf(text) !== -1;
 
-            // Falta filtro por texto (intencionado)
-            return true;
+            return matchesCategory && matchesText;
         });
     }
 
@@ -60,7 +91,7 @@
             '<p class="tt-card__category">', category, '</p>',
             '<h3 class="tt-card__title">', title, '</h3>',
             '<p class="tt-card__summary">', summary, '</p>',
-            '<button type="button" class="tt-card__open js-open-resource" data-id="', id, '">Ver detalle</button>',
+            '<button type="button" class="tt-card__open js-open-resource" data-id="', id, '" aria-label="Ver detalle de ', title, '">Ver detalle</button>',
             '</article>'
         ].join("");
     }
@@ -70,11 +101,12 @@
         var html = data.map(cardHtml).join("");
 
         $(selectors.grid).html(html);
-        $(selectors.total).text(state.resources.length);
+        // Cuenta los resultados ya filtrados, no el total, o el contador queda desincronizado del filtro activo.
+        $(selectors.total).text(data.length);
         $(selectors.empty).prop("hidden", data.length > 0);
     }
 
-    function openModalById(id) {
+    function openModalById(id, trigger) {
         var found = state.resources.find(function (item) {
             return String(item.id) === String(id);
         });
@@ -83,45 +115,70 @@
             return;
         }
 
+        // Recuerda qué boton abrio el modal para devolverle el foco al cerrar (accesibilidad de teclado).
+        lastFocusedElement = trigger || null;
+
         $(selectors.modalTitle).text(found.title || "Sin titulo");
         $(selectors.modalSummary).text(found.summary || "Sin resumen");
         $(selectors.modalLink).attr("href", found.url || "#");
 
         $(selectors.modal).prop("hidden", false).attr("aria-hidden", "false");
+        $(selectors.modal).find(".tt-modal__close").trigger("focus");
     }
 
     function closeModal() {
+        if ($(selectors.modal).prop("hidden")) {
+            return;
+        }
+
         $(selectors.modal).prop("hidden", true).attr("aria-hidden", "true");
+
+        if (lastFocusedElement) {
+            $(lastFocusedElement).trigger("focus");
+            lastFocusedElement = null;
+        }
     }
 
     function wireEvents() {
         $(selectors.search).on("input", function () {
             state.searchText = $(this).val();
+            persistFilters();
             render();
         });
 
         $(selectors.category).on("change", function () {
             state.category = $(this).val();
+            persistFilters();
             render();
         });
 
-        // TODO CANDIDATO 2:
-        // Implementar boton limpiar para resetear filtros y volver a pintar.
         $(selectors.clear).on("click", function () {
-            // Intencionadamente incompleto
+            state.searchText = "";
+            state.category = "all";
+
+            // El estado no actualiza los inputs por si solo: hay que resetear tambien el DOM.
+            $(selectors.search).val("");
+            $(selectors.category).val("all");
+
+            persistFilters();
+            render();
         });
 
         $(document).on("click", ".js-open-resource", function () {
-            openModalById($(this).data("id"));
+            openModalById($(this).data("id"), this);
         });
 
         $(document).on("click", ".js-close-modal", closeModal);
 
-        // TODO CANDIDATO 3:
-        // Cerrar modal con tecla Escape.
+        $(document).on("keydown", function (event) {
+            if (event.key === "Escape") {
+                closeModal();
+            }
+        });
     }
 
     function init() {
+        restoreFilters();
         wireEvents();
         render();
     }
